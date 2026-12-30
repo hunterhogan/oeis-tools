@@ -13,6 +13,7 @@ from oeis_tools.utils import (
     OEIS_URL,
     check_id,
     extract_oeis_ids,
+    normalize_oeis_id,
     oeis_available,
     oeis_bfile,
     oeis_keyword_description,
@@ -156,3 +157,10 @@ def test_oeis_total_sequences_failures(monkeypatch):
     page.raise_for_status.side_effect = requests.HTTPError("403")
     with pytest.raises(requests.HTTPError):
         oeis_total_sequences()
+
+
+def test_normalize_oeis_id():
+    """Ignore case and outer spaces, and reject anything else."""
+    assert normalize_oeis_id(" a000045\n") == "A000045"
+    with pytest.raises(ValueError, match="Invalid OEIS ID: A45"):
+        normalize_oeis_id("A45")

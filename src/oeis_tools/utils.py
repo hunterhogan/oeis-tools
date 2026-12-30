@@ -111,6 +111,31 @@ def check_id(oeis_id: str) -> bool:
     return bool(OEIS_ID_PATTERN.fullmatch(oeis_id))
 
 
+def normalize_oeis_id(oeis_id: str) -> str:
+    """
+    Return an OEIS ID in upper case without outer spaces.
+
+    Parameters
+    ----------
+    oeis_id : str
+        OEIS ID, such as ``" a000045 "``.
+
+    Returns
+    -------
+    str
+        The ID in its standard form, such as ``"A000045"``.
+
+    Raises
+    ------
+    ValueError
+        If the ID is not valid.
+    """
+    normalized = str(oeis_id).upper().strip()
+    if not check_id(normalized):
+        raise ValueError(f"Invalid OEIS ID: {oeis_id}")
+    return normalized
+
+
 def oeis_bfile(oeis_id: str) -> str:
     """
     Generate the b-file filename for a given OEIS ID.
