@@ -43,8 +43,9 @@ A focused Python toolkit for working with [OEIS](https://oeis.org) integer seque
 ## Requirements
 
 - Python 3.10+
-- `requests` and `platformdirs` (installed automatically)
+- `requests` (installed automatically)
 - Optional: `matplotlib` for plotting (`pip install "oeis-tools[plot]"`)
+- Optional: `platformdirs` for the default directory of the store (`pip install "oeis-tools[store]"`)
 - Optional: `dulwich` and `tqdm` for the clone of oeisdata (`pip install "oeis-tools[oeisdata]"`)
 
 ## Installation
@@ -186,10 +187,13 @@ store on. It is off by default:
 ```python
 from oeis_tools import BFile, update_store, use_store
 
-use_store()       # or use_store("a/directory")
+use_store("a/directory")
 BFile("A000045")  # downloaded the first time, then read from disk
 update_store()    # downloads only the files that have changed
 ```
+
+`use_store()` without a directory uses the cache directory of the user, and
+needs the extra `store`.
 
 ### Triangles
 

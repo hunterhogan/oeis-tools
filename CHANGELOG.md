@@ -34,7 +34,9 @@ All notable changes to oeis-tools are listed here. The format follows
   `Sequence.bfile` and the triangle functions read the stored b-files
   first, and download and store the missing ones. `store_info` lists them,
   `update_store` downloads the ones that have changed, `clear_store`
-  deletes them, and `stop_store` turns the store off (#14).
+  deletes them, and `stop_store` turns the store off. The default
+  directory needs the new extra `store` (platformdirs); with a directory
+  of your own, the store needs nothing more (#14).
 - `oeis_tools.terms` reads and writes b-files in a local directory, for the
   terms that you compute: `parse_bfile`, `format_bfile`, `make_path_bfile`,
   `read_terms`, `merge_terms` and `update_terms`. Contributed by Hunter
@@ -56,8 +58,6 @@ All notable changes to oeis-tools are listed here. The format follows
 
 ### Changed
 
-- The package needs `platformdirs`, to find the default directory of the
-  store.
 - `Sequence` downloads the b-file the first time `bfile` or
   `get_bfile_info()` is used, not when it is created: one request less
   when only the metadata is needed.

@@ -15,7 +15,7 @@ repository: `files/A000/b000045.txt`. The terms that you compute do not
 belong here; keep them in another directory, with `oeis_tools.terms`.
 
     >>> from oeis_tools import BFile, use_store
-    >>> path = use_store()  # doctest: +SKIP
+    >>> path = use_store("a/directory")  # doctest: +SKIP
     >>> BFile("A000045").data[:5]  # doctest: +SKIP
     [0, 1, 1, 2, 3]
 """
@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import requests
-from platformdirs import user_cache_dir
 
 from ._files import write_bytes, write_text
 from .terms import iterate_records, make_path_bfile
@@ -64,6 +63,19 @@ def _get_directory() -> Path:
     return _State.directory
 
 
+def _find_directory_default() -> str:
+    """Return the cache directory of the user for this package."""
+    try:
+        from platformdirs import user_cache_dir
+    except ImportError as exc:
+        raise ImportError(
+            "platformdirs is required for the default directory of the "
+            'store. Install with: pip install "oeis-tools[store]", or '
+            'choose a directory: use_store("a/directory")'
+        ) from exc
+    return user_cache_dir("oeis-tools", appauthor=False)
+
+
 def use_store(path: str | os.PathLike[str] | None = None) -> Path:
     """Turn the store on for the session.
 
@@ -71,16 +83,22 @@ def use_store(path: str | os.PathLike[str] | None = None) -> Path:
     ----------
     path : str, PathLike or None
         Directory of the store, created when the first file is stored.
-        By default, the cache directory of the user. Use a directory of
-        its own, not your clone of oeisdata: the store adds files to it.
+        By default, the cache directory of the user, which needs the
+        extra `store`. Use a directory of its own, not your clone of
+        oeisdata: the store adds files to it.
 
     Returns
     -------
     path : Path
         Directory of the store.
+
+    Raises
+    ------
+    ImportError
+        If `path` is None and platformdirs is not installed.
     """
     if path is None:
-        path = user_cache_dir("oeis-tools", appauthor=False)
+        path = _find_directory_default()
     directory = Path(path).expanduser().absolute()
     _set_directory(directory)
     return directory

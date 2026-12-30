@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -93,12 +94,26 @@ def test_default_directory(
 ) -> None:
     """Use the cache directory of the user, and create it later."""
     monkeypatch.setattr(
-        "oeis_tools.store.user_cache_dir",
+        "platformdirs.user_cache_dir",
         lambda name, appauthor: str(tmp_path / name),
     )
     assert use_store() == tmp_path / "oeis-tools"
     assert store_info() == []
     assert not (tmp_path / "oeis-tools").exists()
+
+
+def test_without_platformdirs(
+    server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Need platformdirs only for the default directory."""
+    monkeypatch.setitem(sys.modules, "platformdirs", None)
+    with pytest.raises(ImportError, match=r"oeis-tools\[store\]"):
+        use_store()
+    with pytest.raises(RuntimeError, match="use_store"):
+        store_info()
+    assert use_store(tmp_path) == tmp_path
+    BFile("A000045")
+    assert [info["id"] for info in store_info()] == ["A000045"]
 
 
 def test_bfile_is_stored(server: Server, path_bfile: Path) -> None:

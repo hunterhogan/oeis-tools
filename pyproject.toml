@@ -40,7 +40,6 @@ classifiers = [
 ]
 
 dependencies = [
-  "platformdirs>=4.0",
   "requests>=2.31"
 ]
 
@@ -52,12 +51,16 @@ dev = [
   "build>=1.2",
   "twine>=6.2",
   "pre-commit>=3.7",
-  "oeis-tools[oeisdata]"
+  "oeis-tools[oeisdata,store]"
 ]
 
 oeisdata = [
   "dulwich>=1.2.21",
   "tqdm>=4.66"
+]
+
+store = [
+  "platformdirs>=4.0"
 ]
 
 plot = [

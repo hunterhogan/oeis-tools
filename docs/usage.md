@@ -102,12 +102,13 @@ the b-files for the next session, turn the store on:
 ```python
 from oeis_tools import BFile, use_store
 
-use_store()  # or use_store("a/directory")
+use_store("a/directory")
 BFile("A000045")  # downloaded the first time, then read from disk
 ```
 
 `Sequence.bfile` and the triangle functions use the store too. Without a path,
-it is in the cache directory of the user.
+`use_store()` uses the cache directory of the user, and needs the extra
+`store`: `pip install "oeis-tools[store]"`.
 
 ```python
 from oeis_tools import clear_store, stop_store, store_info, update_store
