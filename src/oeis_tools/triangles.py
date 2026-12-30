@@ -30,10 +30,14 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from .bfile import BFile
-from .utils import check_id
+from .store import store_generation
+from .terms import update_terms
+from .triangle_index import flatten_triangle
+from .utils import normalize_oeis_id
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+    from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -154,14 +158,6 @@ def make_lookup_diagonal(
     return dict(zip(keys_diagonal, map(get_cell, keys_cells), strict=True))
 
 
-def _normalize_id(oeis_id: str) -> str:
-    """Return the ID in upper case without outer spaces, if valid."""
-    normalized = str(oeis_id).upper().strip()
-    if not check_id(normalized):
-        raise ValueError(f"Invalid OEIS ID: {oeis_id}")
-    return normalized
-
-
 def get_triangle_layout(oeis_id: str) -> TriangleLayout:
     """Get the layout of a registered triangle.
 
@@ -180,7 +176,7 @@ def get_triangle_layout(oeis_id: str) -> TriangleLayout:
     ValueError
         If the ID is invalid or the triangle is not registered.
     """
-    normalized = _normalize_id(oeis_id)
+    normalized = normalize_oeis_id(oeis_id)
     try:
         return TRIANGLE_LAYOUTS[normalized]
     except KeyError:
@@ -191,8 +187,12 @@ def get_triangle_layout(oeis_id: str) -> TriangleLayout:
 
 
 @lru_cache(maxsize=64)
-def _load_terms(normalized_id: str) -> Mapping[int, int]:
-    """Download the terms; a failure raises, so it is not cached."""
+def _load_terms(normalized_id: str, generation: int) -> Mapping[int, int]:
+    """Get the terms; a failure raises, so it is not cached.
+
+    `generation` is a key of the cache: a change of the store (see
+    `oeis_tools.store`) makes the next lookup read the terms again.
+    """
     b_file = BFile(normalized_id)
     if not b_file.indices or not b_file.data:
         raise _TermsUnavailableError(normalized_id)
@@ -222,7 +222,7 @@ def get_triangle_terms(oeis_id: str) -> Mapping[int, int]:
         If the ID is invalid.
     """
     try:
-        return _load_terms(_normalize_id(oeis_id))
+        return _load_terms(normalize_oeis_id(oeis_id), store_generation())
     except _TermsUnavailableError:
         return MappingProxyType({})
 
@@ -233,22 +233,35 @@ def clear_triangle_cache() -> None:
 
 
 def _resolve(
-    oeis_id: str, layout: TriangleLayout | None
+    oeis_id: str,
+    layout: TriangleLayout | None,
+    terms: Mapping[int, int] | None,
 ) -> tuple[TriangleLayout, Mapping[int, int]]:
     """Return the layout to use and the terms, checking the offset."""
     if layout is None:
         layout = get_triangle_layout(oeis_id)
+    if terms is not None:
+        normalize_oeis_id(oeis_id)  # an invalid ID is always an error
+        # The caller's terms can lack the first ones.
+        if terms and min(terms) < layout.offset:
+            raise ValueError(
+                f"The terms have index {min(terms)}, before the offset "
+                f"of the layout, {layout.offset}"
+            )
+        return layout, terms
     terms = get_triangle_terms(oeis_id)
     if terms and min(terms) != layout.offset:
         raise ValueError(
-            f"The b-file of {_normalize_id(oeis_id)} starts at index "
+            f"The b-file of {normalize_oeis_id(oeis_id)} starts at index "
             f"{min(terms)}, but the layout has offset {layout.offset}"
         )
     return layout, terms
 
 
 def get_triangle(
-    oeis_id: str, layout: TriangleLayout | None = None
+    oeis_id: str,
+    layout: TriangleLayout | None = None,
+    terms: Mapping[int, int] | None = None,
 ) -> dict[int, list[int]]:
     """Group consecutive b-file terms into triangle rows.
 
@@ -258,6 +271,9 @@ def get_triangle(
         Triangle ID, ignoring case and outer spaces.
     layout : TriangleLayout or None
         Layout of the triangle. By default, the registered one.
+    terms : Mapping[int, int] or None
+        Terms by b-file index, to use instead of downloading the b-file.
+        They can be incomplete.
 
     Returns
     -------
@@ -269,9 +285,10 @@ def get_triangle(
     ------
     ValueError
         If the ID is invalid, the triangle is not registered and
-        has no `layout`, or the b-file starts at another offset.
+        has no `layout`, the b-file starts at another offset, or
+        `terms` has an index before the offset.
     """
-    layout, terms = _resolve(oeis_id, layout)
+    layout, terms = _resolve(oeis_id, layout, terms)
     indices = takewhile(terms.__contains__, count(layout.offset))
     return make_triangle(
         map(terms.__getitem__, indices), layout.row_length, layout.row_start
@@ -279,7 +296,10 @@ def get_triangle(
 
 
 def get_triangle_diagonal(
-    oeis_id: str, diagonal_index: int, layout: TriangleLayout | None = None
+    oeis_id: str,
+    diagonal_index: int,
+    layout: TriangleLayout | None = None,
+    terms: Mapping[int, int] | None = None,
 ) -> dict[int, int]:
     """Select a diagonal from the triangle's known rows.
 
@@ -291,6 +311,9 @@ def get_triangle_diagonal(
         Distance from the end of a complete row, starting at 1.
     layout : TriangleLayout or None
         Layout of the triangle. By default, the registered one.
+    terms : Mapping[int, int] or None
+        Terms by b-file index, to use instead of downloading the b-file.
+        They can be incomplete.
 
     Returns
     -------
@@ -306,7 +329,7 @@ def get_triangle_diagonal(
     if layout is None:
         layout = get_triangle_layout(oeis_id)
     return make_lookup_diagonal(
-        get_triangle(oeis_id, layout), diagonal_index, layout.row_length
+        get_triangle(oeis_id, layout, terms), diagonal_index, layout.row_length
     )
 
 
@@ -321,7 +344,9 @@ def _iterate_coordinates(layout: TriangleLayout) -> Iterator[tuple[int, int]]:
 
 
 def get_triangle_cells(
-    oeis_id: str, layout: TriangleLayout | None = None
+    oeis_id: str,
+    layout: TriangleLayout | None = None,
+    terms: Mapping[int, int] | None = None,
 ) -> dict[tuple[int, int], int]:
     """Index known b-file terms by row and column.
 
@@ -331,6 +356,9 @@ def get_triangle_cells(
         Triangle ID, ignoring case and outer spaces.
     layout : TriangleLayout or None
         Layout of the triangle. By default, the registered one.
+    terms : Mapping[int, int] or None
+        Terms by b-file index, to use instead of downloading the b-file.
+        They can be incomplete.
 
     Returns
     -------
@@ -343,7 +371,7 @@ def get_triangle_cells(
     ValueError
         As in `get_triangle`.
     """
-    layout, terms = _resolve(oeis_id, layout)
+    layout, terms = _resolve(oeis_id, layout, terms)
     if not terms:
         return {}
     indices = range(layout.offset, max(terms) + 1)
@@ -354,6 +382,49 @@ def get_triangle_cells(
         )
         if index in terms
     }
+
+
+def update_triangle(
+    oeis_id: str,
+    triangle: Mapping[int, Sequence[int]],
+    path_terms: Path,
+    layout: TriangleLayout | None = None,
+) -> Path:
+    """Add the cells of a triangle to its local b-file.
+
+    Use it to save the rows that you compute. To read them back, pass
+    `oeis_tools.terms.read_terms(oeis_id, path_terms)` as the `terms` of
+    `get_triangle`.
+
+    Parameters
+    ----------
+    oeis_id : str
+        Triangle ID, ignoring case and outer spaces.
+    triangle : Mapping[int, Sequence[int]]
+        Cells of each row, by row number, from the first column. Rows
+        can be partial or absent.
+    path_terms : Path
+        Directory of terms, as in `oeis_tools.terms.update_terms`.
+    layout : TriangleLayout or None
+        Layout of the triangle. By default, the registered one.
+
+    Returns
+    -------
+    path_bfile : Path
+        The b-file. A term that it already had keeps its value.
+
+    Raises
+    ------
+    ValueError
+        If the ID is invalid, the triangle is not registered and has no
+        `layout`, or a row is before the first one.
+    """
+    if layout is None:
+        layout = get_triangle_layout(oeis_id)
+    terms = flatten_triangle(
+        triangle, layout.row_length, layout.row_start, layout.offset
+    )
+    return update_terms(oeis_id, terms, path_terms)
 
 
 TRIANGLE_LAYOUTS: Mapping[str, TriangleLayout] = MappingProxyType(

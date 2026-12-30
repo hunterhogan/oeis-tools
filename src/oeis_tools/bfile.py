@@ -29,6 +29,7 @@ from typing import Any
 
 import requests
 
+from .store import load_records
 from .utils import oeis_bfile, oeis_url
 
 
@@ -120,6 +121,9 @@ class BFile:
         """
         Fetch and parse the b-file into a list of integers.
 
+        If the store is on (see `oeis_tools.store`), a stored b-file is
+        read instead of downloaded.
+
         Returns
         -------
         list[int] or None
@@ -127,39 +131,15 @@ class BFile:
             then holds the reason.
         """
         self.error = None
+        self.indices = None
         try:
-            response = requests.get(self.url, timeout=10)
-            response.raise_for_status()
-        except requests.RequestException as exc:
-            self.indices = None
+            records = load_records(self.oeis_id)
+        except (requests.RequestException, ValueError) as exc:
             self.error = exc
             return None
 
-        indices = []
-        data = []
-        for number, line in enumerate(response.text.splitlines(), 1):
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            try:
-                # format: n a(n)
-                index, value, *_ = line.split()
-                indices.append(int(index))
-                data.append(int(value))
-            except ValueError:
-                self.indices = None
-                self.error = ValueError(
-                    f"{self.filename}, line {number}: "
-                    f"expected 'n a(n)', got {line[:60]!r}"
-                )
-                return None
-
-        if not data:
-            self.error = ValueError(f"{self.filename} has no terms")
-            return None
-
-        self.indices = indices
-        return data
+        self.indices = [index for index, _ in records]
+        return [value for _, value in records]
 
     def get_filename(self) -> str:
         """

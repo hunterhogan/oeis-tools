@@ -20,7 +20,8 @@ Functions
         values_known
                 Serve `request.param` as the uncached b-file.
 
-The other tests cover layouts, IDs, the offset check and the cache.
+The other tests cover layouts, IDs, the offset check, the cache, and the
+terms of the caller.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from unittest.mock import Mock
 import pytest
 import requests
 
+from oeis_tools.terms import read_terms
 from oeis_tools.triangles import (
     TRIANGLE_LAYOUTS,
     TriangleLayout,
@@ -44,10 +46,12 @@ from oeis_tools.triangles import (
     get_triangle_terms,
     make_lookup_diagonal,
     make_triangle,
+    update_triangle,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+    from pathlib import Path
 
 
 PASCAL = TriangleLayout(
@@ -329,3 +333,61 @@ def test_failed_download_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
     assert get_triangle_cells("A400429") == {}
     serve(monkeypatch, {2: 11})
     assert get_triangle("A400429") == {2: [11]}
+
+
+SEQUENCE_HALF = {2: 601, 3: 607, 4: 613, 5: 617, 6: 619}
+
+
+@pytest.fixture
+def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail if something is downloaded."""
+    monkeypatch.setattr("requests.get", Mock(side_effect=AssertionError))
+
+
+@pytest.mark.usefixtures("_offline")
+def test_terms_replace_the_download() -> None:
+    """Read the terms given, by row, diagonal and cell."""
+    rows = {2: [601], 3: [607], 4: [613, 617], 5: [619]}
+    assert get_triangle("A400429", terms=SEQUENCE_HALF) == rows
+    diagonal = get_triangle_diagonal("A400429", 1, terms=SEQUENCE_HALF)
+    assert diagonal == {2: 601, 3: 607, 4: 617}
+    cells = get_triangle_cells("A400429", terms=SEQUENCE_HALF)
+    assert cells[4, 2] == 617
+    pascal = TriangleLayout(0, lambda n: n + 1, 0, 0)
+    assert get_triangle("A007318", pascal, {0: 1, 1: 1}) == {0: [1], 1: [1]}
+
+
+@pytest.mark.usefixtures("_offline")
+def test_incomplete_terms() -> None:
+    """The terms can lack the first ones, or be empty."""
+    assert get_triangle("A400429", terms={5: 617}) == {}
+    assert get_triangle_cells("A400429", terms={5: 617}) == {(4, 2): 617}
+    assert get_triangle_cells("A400429", terms={}) == {}
+
+
+def test_terms_before_the_offset() -> None:
+    with pytest.raises(ValueError, match="index 1, before the offset"):
+        get_triangle("A400429", terms={1: 5, 2: 7})
+
+
+def test_terms_with_invalid_id() -> None:
+    layout = TriangleLayout(0, int, 0, 0)
+    with pytest.raises(ValueError, match="Invalid OEIS ID"):
+        get_triangle("A45", layout, {0: 1})
+
+
+@pytest.mark.usefixtures("_offline")
+def test_update_triangle(tmp_path: Path) -> None:
+    """Save rows, some partial, and read them back."""
+    path = update_triangle("a400429", {2: [503], 4: [521]}, tmp_path)
+    assert path.read_text(encoding="utf-8") == "2 503\n4 521\n"
+    update_triangle("A400429", {3: [509], 4: [1, 523]}, tmp_path)
+    terms = read_terms("A400429", tmp_path)
+    assert get_triangle("A400429", terms=terms) == {
+        2: [503],
+        3: [509],
+        4: [521, 523],
+    }
+    layout = TriangleLayout(0, lambda n: n + 1, 0, 0)
+    path = update_triangle("A007318", {2: [1, 2, 1]}, tmp_path, layout)
+    assert path.read_text(encoding="utf-8") == "3 1\n4 2\n5 1\n"

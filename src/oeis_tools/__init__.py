@@ -27,6 +27,13 @@ from .__version__ import __version__
 from .bfile import BFile
 from .search import oeis_search
 from .sequence import Sequence
+from .store import (
+    clear_store,
+    stop_store,
+    store_info,
+    update_store,
+    use_store,
+)
 from .utils import (
     OEIS_URL,
     check_id,
@@ -41,6 +48,7 @@ from .utils import (
 __all__ = [
     "__version__",
     "check_id",
+    "clear_store",
     "extract_oeis_ids",
     "oeis_available",
     "oeis_bfile",
@@ -49,6 +57,10 @@ __all__ = [
     "oeis_search",
     "oeis_total_sequences",
     "OEIS_URL",
+    "stop_store",
+    "store_info",
+    "update_store",
+    "use_store",
     "BFile",
     "Sequence",
 ]
