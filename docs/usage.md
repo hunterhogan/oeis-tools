@@ -94,6 +94,36 @@ file is malformed or has no terms.
 
 To know beforehand whether the OEIS answers, call `oeis_available()`.
 
+## Storing B-Files
+
+By default nothing is written to disk, and each `BFile` is a download. To keep
+the b-files for the next session, turn the store on:
+
+```python
+from oeis_tools import BFile, use_store
+
+use_store()  # or use_store("a/directory")
+BFile("A000045")  # downloaded the first time, then read from disk
+```
+
+`Sequence.bfile` and the triangle functions use the store too. Without a path,
+it is in the cache directory of the user.
+
+```python
+from oeis_tools import clear_store, stop_store, store_info, update_store
+
+store_info()  # ID, path, size and dates of each file
+update_store()  # {'A000045': 'unchanged'}
+clear_store("A000045")  # without arguments, all of them
+stop_store()  # the files stay on disk
+```
+
+`update_store()` downloads only the files that have changed. A failed or
+malformed download never replaces a good copy.
+
+The store is for the b-files of the OEIS. Keep the terms that you compute in
+another directory: see [Your Own Terms](#your-own-terms).
+
 ## Plotting Data
 
 You can quickly plot sequence data using the built-in matplotlib integration in the `BFile` class. It needs `matplotlib`: `pip install "oeis-tools[plot]"`.
@@ -221,6 +251,88 @@ flatten_triangle({0: [1], 2: [1, 2, 1]}, *where)
 
 Columns are counted from 0; add `column_start` to get the column of the OEIS.
 A row or an index before the first one raises `ValueError`.
+
+### Your Own Rows
+
+With `terms`, the three functions read the terms that you give them and
+download nothing. `update_triangle` saves rows in a local b-file:
+
+```python
+from pathlib import Path
+
+from oeis_tools.terms import read_terms
+from oeis_tools.triangles import get_triangle, update_triangle
+
+path = Path("terms")
+update_triangle("A001263", {4: [1, 6, 6, 1]}, path)
+read_terms("A001263", path)  # {7: 1, 8: 6, 9: 6, 10: 1}
+
+get_triangle("A001263", terms={1: 1, 2: 1, 3: 1})  # {1: [1], 2: [1, 1]}
+```
+
+`oeis_tools.triangle_files` has functions to save triangles and diagonals as
+CSV files: `write_triangle`, `read_triangle`, `write_diagonal` and
+`read_diagonal`.
+
+## Your Own Terms
+
+`oeis_tools.terms` keeps the terms that you compute as b-files, in a directory
+of your own:
+
+```python
+from pathlib import Path
+
+from oeis_tools.terms import read_terms, update_terms
+
+path = Path("terms")
+update_terms("A000045", {5: 5, 4: 3}, path)  # terms/files/A000/b000045.txt
+read_terms("A000045", path)  # {4: 3, 5: 5}
+```
+
+`update_terms` never changes a term that is already in the file. If you have
+several directories, `merge_terms` reads them all, and the first one counts.
+
+## Reading the oeisdata Repository
+
+The OEIS publishes its data in
+[oeis/oeisdata](https://github.com/oeis/oeisdata). `oeis_tools.oeisdata` reads
+any directory with the same layout:
+
+```python
+from pathlib import Path
+
+from oeis_tools.oeisdata import read_terms_published
+
+read_terms_published("A000045", Path("oeisdata"))
+```
+
+It reads the b-file or, if the sequence has none, the terms in its entry.
+
+The complete repository is very large. Make a partial clone once, with Git:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/oeis/oeisdata
+```
+
+Then `update_oeisdata` pulls it, adds the sequences that it lacks, and copies
+their files to a directory of yours. It needs dulwich and tqdm:
+`pip install "oeis-tools[oeisdata]"`.
+
+```python
+from pathlib import Path
+
+from oeis_tools.oeisdata_clone import update_oeisdata
+
+update_oeisdata(
+    ["A000045", "A000682"],
+    path_clone=Path("oeisdata"),
+    path_oeisdata=Path("snapshot"),
+    path_terms=Path("terms"),  # optional
+)
+```
+
+With `path_terms`, it also removes from your own terms the ones that are now
+published. A term with a different value stays, so that you can compare them.
 
 ## Creating Custom B-Files
 

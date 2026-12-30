@@ -53,7 +53,10 @@ nav:
       - Sequence: reference/sequence.md
       - Search: reference/search.md
       - BFile: reference/bfile.md
+      - Store: reference/store.md
       - Triangles: reference/triangles.md
+      - Local Terms: reference/terms.md
+      - oeisdata: reference/oeisdata.md
       - Utils: reference/utils.md
 
 plugins:

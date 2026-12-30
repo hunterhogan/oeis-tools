@@ -34,14 +34,18 @@ A focused Python toolkit for working with [OEIS](https://oeis.org) integer seque
 - Download the OEIS-hosted graph image, or display it inline in Jupyter
 - Fetch and parse b-file numeric data via `BFile`
 - Plot b-file values with line, joined, or scatter styles (large-integer safe)
+- Keep the downloaded b-files on disk, if you want, with `use_store`
 - Read triangular sequences by row, diagonal or cell with `oeis_tools.triangles`
+- Keep the terms that you compute as local b-files with `oeis_tools.terms`
+- Read sequences from a local clone of [oeisdata](https://github.com/oeis/oeisdata)
 - Create your own b-file from a list of computed values with `create_bfile`
 
 ## Requirements
 
 - Python 3.10+
-- `requests` (installed automatically)
+- `requests` and `platformdirs` (installed automatically)
 - Optional: `matplotlib` for plotting (`pip install "oeis-tools[plot]"`)
+- Optional: `dulwich` and `tqdm` for the clone of oeisdata (`pip install "oeis-tools[oeisdata]"`)
 
 ## Installation
 
@@ -176,6 +180,17 @@ bfile.plot_data(50, show=False, plot_style="joined")     # joined/line plot
 ax = bfile.plot_data(show=False, return_ax=True)         # matplotlib Axes
 ```
 
+To keep the b-files on disk and read them again without a download, turn the
+store on. It is off by default:
+
+```python
+from oeis_tools import BFile, update_store, use_store
+
+use_store()       # or use_store("a/directory")
+BFile("A000045")  # downloaded the first time, then read from disk
+update_store()    # downloads only the files that have changed
+```
+
 ### Triangles
 
 Read the b-file of a triangular sequence by row, diagonal or cell. Common
@@ -206,6 +221,10 @@ from oeis_tools.bfile import create_bfile
 my_sequence = [1, 2, 3, 5, 8, 13]
 create_bfile("A213676", my_sequence, offset=1)  # writes b213676.txt
 ```
+
+To add terms to a b-file little by little, see
+[Your Own Terms](https://mathopentools.github.io/oeis-tools/usage/#your-own-terms)
+in the usage guide.
 
 ## Plotting Examples
 
@@ -283,18 +302,60 @@ plt.show()
 **Triangles** (module: `oeis_tools.triangles`)
 
 - `TriangleLayout(offset, row_length, row_start, column_start)`
-- `get_triangle(oeis_id, layout=None) -> dict[int, list[int]]`
-- `get_triangle_diagonal(oeis_id, diagonal_index, layout=None) -> dict[int, int]`
-- `get_triangle_cells(oeis_id, layout=None) -> dict[tuple[int, int], int]`
+- `get_triangle(oeis_id, layout=None, terms=None) -> dict[int, list[int]]`
+- `get_triangle_diagonal(oeis_id, diagonal_index, layout=None, terms=None) -> dict[int, int]`
+- `get_triangle_cells(oeis_id, layout=None, terms=None) -> dict[tuple[int, int], int]`
 - `get_triangle_layout(oeis_id) -> TriangleLayout`
 - `get_triangle_terms(oeis_id) -> Mapping[int, int]`
 - `clear_triangle_cache() -> None`
+- `update_triangle(oeis_id, triangle, path_terms, layout=None) -> Path`
 
 **Triangle indices** (module: `oeis_tools.triangle_index`)
 
 - `locate_index(index, row_length, row_start, offset) -> tuple[int, int]`
 - `locate_row(n, row_length, row_start, offset) -> range`
 - `flatten_triangle(triangle, row_length, row_start, offset) -> dict[int, int]`
+
+**Triangle files** (module: `oeis_tools.triangle_files`)
+
+- `write_triangle(triangle, path, append=False) -> Path`
+- `read_triangle(path) -> dict[int, tuple[int, ...]]`
+- `write_diagonal(diagonal, path, diagonal_index, append=False) -> Path`
+- `read_diagonal(path, diagonal_index) -> dict[int, int]`
+
+**Store of b-files**
+
+- `use_store(path=None) -> Path`
+- `store_info() -> list[dict]`
+- `update_store(ids=None) -> dict[str, str]`
+- `clear_store(ids=None) -> list[str]`
+- `stop_store() -> None`
+
+**Local terms** (module: `oeis_tools.terms`)
+
+- `parse_bfile(contents) -> dict[int, int]`
+- `format_bfile(terms) -> str`
+- `make_path_bfile(oeis_id, path) -> PurePath`
+- `read_terms(oeis_id, path_terms) -> dict[int, int]`
+- `merge_terms(oeis_id, paths_terms) -> dict[int, int]`
+- `update_terms(oeis_id, terms, path_terms) -> Path`
+
+**Files of oeisdata** (module: `oeis_tools.oeisdata`)
+
+- `make_path_entry(oeis_id, path) -> PurePath`
+- `find_missing_entries(oeis_ids, path_oeisdata) -> list[str]`
+- `parse_entry(entry, tags) -> list[str]`
+- `parse_offset(entry) -> int`
+- `parse_entry_terms(entry) -> dict[int, int]`
+- `read_terms_published(oeis_id, path_oeisdata) -> dict[int, int]`
+- `remove_terms_published(oeis_id, path_oeisdata, path_terms) -> Path`
+
+**Clone of oeisdata** (module: `oeis_tools.oeisdata_clone`)
+
+- `update_oeisdata(oeis_ids, path_clone, path_oeisdata, path_terms=None) -> Path`
+- `copy_oeisdata(oeis_ids, path_clone, path_oeisdata) -> Path`
+- `pull_oeisdata(path_clone) -> Path`
+- `add_sparse_checkout(oeis_ids, path_clone) -> Path`
 
 ## Error Behavior
 
@@ -309,6 +370,8 @@ plt.show()
 - The triangle functions raise `ValueError` for an unregistered triangle without a
   layout, or a layout with the wrong offset. They return an empty result when the
   b-file cannot be fetched.
+- `store_info()`, `update_store()` and `clear_store()` raise `RuntimeError` when the
+  store is off.
 - `BFile.plot_data(...)` raises `ValueError` when no b-file data is available, and
   `ImportError` when `matplotlib` is not installed.
 

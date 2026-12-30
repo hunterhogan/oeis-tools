@@ -30,12 +30,34 @@ All notable changes to oeis-tools are listed here. The format follows
   the indices of its b-file, without downloading anything:
   `locate_index`, `locate_row` and `flatten_triangle`. Contributed by
   Hunter Hogan (#17).
+- A store of b-files, off by default. After `use_store`, `BFile`,
+  `Sequence.bfile` and the triangle functions read the stored b-files
+  first, and download and store the missing ones. `store_info` lists them,
+  `update_store` downloads the ones that have changed, `clear_store`
+  deletes them, and `stop_store` turns the store off (#14).
+- `oeis_tools.terms` reads and writes b-files in a local directory, for the
+  terms that you compute: `parse_bfile`, `format_bfile`, `make_path_bfile`,
+  `read_terms`, `merge_terms` and `update_terms`. Contributed by Hunter
+  Hogan (#14).
+- `get_triangle`, `get_triangle_diagonal` and `get_triangle_cells` accept
+  `terms`, to read a triangle from your own terms without a download, and
+  `update_triangle` saves the rows of a triangle in a local b-file.
+- `oeis_tools.triangle_files` saves triangles and diagonals as CSV files
+  and reads them back. Contributed by Hunter Hogan (#14).
+- `oeis_tools.oeisdata` reads sequences from a local copy of the
+  [oeisdata](https://github.com/oeis/oeisdata) repository, and
+  `oeis_tools.oeisdata_clone` gets the files of the sequences that you need
+  from a partial clone. The second one needs the new extra `oeisdata`
+  (dulwich and tqdm). Contributed by Hunter Hogan (#14).
+- `normalize_oeis_id` returns an ID in upper case without outer spaces.
 - `BFile.error` tells a failed download (`requests.RequestException`)
   from a malformed b-file (`ValueError`). `data` is still `None` in both
   cases.
 
 ### Changed
 
+- The package needs `platformdirs`, to find the default directory of the
+  store.
 - `Sequence` downloads the b-file the first time `bfile` or
   `get_bfile_info()` is used, not when it is created: one request less
   when only the metadata is needed.
